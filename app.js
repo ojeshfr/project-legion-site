@@ -414,6 +414,7 @@
   let downloadData = FALLBACK_DOWNLOADS;
   let activePkgKey = 'standard';
   let copyResetTimer = null;
+  let copyGeneration = 0;
 
   function isSafeZipFilename(filename) {
     return typeof filename === 'string' && filename.length <= 255 &&
@@ -474,8 +475,12 @@
     if (verifyCmdEl) verifyCmdEl.textContent = state.verifyCmd;
     if (expectedHashEl) expectedHashEl.textContent = state.ready ? state.hash : 'Not published yet';
     if (verifyRowEl) verifyRowEl.hidden = !state.ready;
+    copyGeneration += 1;
+    if (copyResetTimer) {
+      clearTimeout(copyResetTimer);
+      copyResetTimer = null;
+    }
     if (copyCmdBtn) {
-      if (copyResetTimer) clearTimeout(copyResetTimer);
       copyCmdBtn.textContent = 'Copy';
       copyCmdBtn.hidden = !state.ready;
       copyCmdBtn.disabled = !state.ready;
@@ -534,18 +539,28 @@
       if (!state.ready || copyCmdBtn.disabled || copyCmdBtn.getAttribute('aria-disabled') === 'true') return;
       const cmd = state.verifyCmd;
       if (!cmd) return;
+      const generation = ++copyGeneration;
+      if (copyResetTimer) {
+        clearTimeout(copyResetTimer);
+        copyResetTimer = null;
+      }
+      copyCmdBtn.textContent = 'Copy';
       let copied = false;
       if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
         try {
           await navigator.clipboard.writeText(cmd);
+          if (generation !== copyGeneration) return;
           copied = true;
         } catch {
+          if (generation !== copyGeneration) return;
           copied = false;
         }
       }
+      if (generation !== copyGeneration) return;
       if (!copied) {
+        let area = null;
         try {
-          const area = document.createElement('textarea');
+          area = document.createElement('textarea');
           area.value = cmd;
           area.setAttribute('readonly', '');
           area.style.position = 'fixed';
@@ -553,14 +568,17 @@
           document.body.appendChild(area);
           area.select();
           copied = document.execCommand('copy');
-          document.body.removeChild(area);
         } catch {
           copied = false;
+        } finally {
+          if (area && area.parentNode) area.parentNode.removeChild(area);
         }
       }
+      if (generation !== copyGeneration) return;
       copyCmdBtn.textContent = copied ? 'Copied' : 'Copy manually';
-      if (copyResetTimer) clearTimeout(copyResetTimer);
       copyResetTimer = setTimeout(() => {
+        if (generation !== copyGeneration) return;
+        copyResetTimer = null;
         copyCmdBtn.textContent = 'Copy';
       }, 1500);
     });

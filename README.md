@@ -63,3 +63,7 @@ No build step or package manager is required.
    - No Jekyll or bundler configuration is needed (add an empty `.nojekyll` file if desired).
 3. **Any static host** (Cloudflare Pages, Netlify, S3, nginx):
    - Set the publish/root directory to this folder with no build command.
+
+### Checksum copy regression
+
+From the project root run `node tests/checksum-copy-race.cjs` with playwright-core available and CHROME_PATH set to an installed Chromium executable. Tests use synthetic archive metadata and stub clipboard writes; no release archive is downloaded. Validated 14 clipboard cases at mobile and desktop widths (10 failing on the previous version), plus the existing release metadata gate suite. The release metadata and binary remain unchanged.
