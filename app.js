@@ -402,6 +402,7 @@
   const pkgFilenameEl = document.getElementById('pkg-filename');
   const pkgMetaEl = document.getElementById('pkg-meta');
   const dlActionBtn = document.getElementById('dl-action-btn');
+  const verifyRowEl = document.getElementById('verify-row');
   const verifyCmdEl = document.getElementById('verify-cmd');
   const copyCmdBtn = document.getElementById('copy-cmd-btn');
   const expectedHashEl = document.getElementById('expected-hash');
@@ -414,17 +415,48 @@
   let activePkgKey = 'standard';
   let copyResetTimer = null;
 
-  function buildVerifyCommand(filename) {
-    return `Get-FileHash .\\${filename} -Algorithm SHA256`;
+  function isSafeZipFilename(filename) {
+    return typeof filename === 'string' && filename.length <= 255 &&
+      !filename.includes('..') && /^[A-Za-z0-9][A-Za-z0-9._-]*\.zip$/i.test(filename);
+  }
+
+  function isValidHttpsZipUrl(rawUrl) {
+    if (typeof rawUrl !== 'string' || !/^https:\/\/[^/]+\/.+/i.test(rawUrl) ||
+        /[\s\u0000-\u001f\u007f\\]/.test(rawUrl)) return false;
+    const authority = rawUrl.match(/^https:\/\/([^/]+)/i)?.[1];
+    if (!authority || authority.includes('@')) return false;
+    const rawPath = rawUrl.slice(8 + authority.length).split(/[?#]/, 1)[0];
+    if (rawPath.split('/').some(segment => /^(?:\.|%2e){1,2}$/i.test(segment))) return false;
+    try {
+      const parsed = new URL(rawUrl);
+      return parsed.protocol === 'https:' && !!parsed.hostname &&
+        !parsed.username && !parsed.password && /\/[^/.][^/]*\.zip$/i.test(parsed.pathname);
+    } catch {
+      return false;
+    }
+  }
+
+  function validatePackage(pkg) {
+    const filename = isSafeZipFilename(pkg?.filename) ? pkg.filename : '';
+    const url = isValidHttpsZipUrl(pkg?.url) ? pkg.url : '';
+    const hash = typeof pkg?.sha256 === 'string' && /^[0-9a-f]{64}$/i.test(pkg.sha256)
+      ? pkg.sha256 : '';
+    const size = typeof pkg?.size === 'string' && /^[0-9]+(?:\.[0-9]+)?\s*(?:B|KB|MB|GB|KiB|MiB|GiB)$/i.test(pkg.size.trim())
+      && parseFloat(pkg.size) > 0 ? pkg.size.trim() : '';
+    const ready = Boolean(filename && url && hash && size);
+    return { ready, filename, url, hash, size, verifyCmd: ready ? 'Get-FileHash .\\' + filename + ' -Algorithm SHA256' : '' };
+  }
+
+  function getActivePackage() {
+    return downloadData.packages?.[activePkgKey];
   }
 
   function renderDownloadPanel() {
-    const pkg = downloadData.packages && downloadData.packages[activePkgKey];
-    if (!pkg) return;
-
+    const pkg = getActivePackage() || {};
+    const state = validatePackage(pkg);
     const versionLabel = downloadData.statusLabel || `${downloadData.version} (${downloadData.channel}, ${downloadData.signed ? 'signed' : 'unsigned'})`;
     if (dlVersionLabelEl) dlVersionLabelEl.textContent = versionLabel;
-    if (headerVersionCta) headerVersionCta.textContent = `Get ${downloadData.version}`;
+    if (headerVersionCta) headerVersionCta.textContent = state.ready ? 'Get ' + downloadData.version : 'Release status';
     if (previewVersionTag) previewVersionTag.textContent = `${downloadData.version} · Simulated UI`;
 
     pkgButtons.forEach((btn) => {
@@ -433,27 +465,48 @@
 
     if (downloadCard) {
       downloadCard.setAttribute('data-pkg', activePkgKey);
-      downloadCard.setAttribute('data-sha256', pkg.sha256 || '');
+      downloadCard.setAttribute('data-sha256', state.ready ? state.hash : '');
+      downloadCard.setAttribute('data-release-ready', String(state.ready));
     }
 
-    if (pkgFilenameEl) pkgFilenameEl.textContent = pkg.filename;
-    if (pkgMetaEl) pkgMetaEl.textContent = `${pkg.subtitle} · Size: ${pkg.size || 'TBD'}`;
-    if (verifyCmdEl) verifyCmdEl.textContent = buildVerifyCommand(pkg.filename);
-    if (expectedHashEl) expectedHashEl.textContent = pkg.sha256 || 'PENDING_RELEASE_SHA256_PLACEHOLDER';
-
-    const hasRealUrl = Boolean(pkg.url && pkg.url !== '#');
+    if (pkgFilenameEl) pkgFilenameEl.textContent = state.filename || 'Unavailable';
+    if (pkgMetaEl) pkgMetaEl.textContent = `${pkg.subtitle || ''} · Size: ${state.size || 'Pending release'}`;
+    if (verifyCmdEl) verifyCmdEl.textContent = state.verifyCmd;
+    if (expectedHashEl) expectedHashEl.textContent = state.ready ? state.hash : 'Not published yet';
+    if (verifyRowEl) verifyRowEl.hidden = !state.ready;
+    if (copyCmdBtn) {
+      if (copyResetTimer) clearTimeout(copyResetTimer);
+      copyCmdBtn.textContent = 'Copy';
+      copyCmdBtn.hidden = !state.ready;
+      copyCmdBtn.disabled = !state.ready;
+      if (state.ready) copyCmdBtn.removeAttribute('aria-disabled');
+      else copyCmdBtn.setAttribute('aria-disabled', 'true');
+    }
     if (dlActionBtn) {
-      if (hasRealUrl) {
-        dlActionBtn.href = pkg.url;
-        dlActionBtn.setAttribute('download', pkg.filename);
+      if (state.ready) {
+        dlActionBtn.href = state.url;
+        dlActionBtn.setAttribute('download', state.filename);
+        dlActionBtn.setAttribute('rel', 'noopener noreferrer');
+        dlActionBtn.removeAttribute('role');
         dlActionBtn.removeAttribute('aria-disabled');
-        dlActionBtn.textContent = `Download ${pkg.name} ZIP`;
+        dlActionBtn.classList.remove('btn-secondary');
+        dlActionBtn.classList.add('btn-primary');
+        dlActionBtn.textContent = 'Download ' + (activePkgKey === 'standard' ? 'Standard' : 'Standalone') + ' ZIP';
       } else {
-        dlActionBtn.href = '#download';
+        dlActionBtn.removeAttribute('href');
         dlActionBtn.removeAttribute('download');
+        dlActionBtn.removeAttribute('rel');
+        dlActionBtn.setAttribute('role', 'link');
         dlActionBtn.setAttribute('aria-disabled', 'true');
+        dlActionBtn.classList.remove('btn-primary');
+        dlActionBtn.classList.add('btn-secondary');
         dlActionBtn.textContent = 'Release Asset Pending';
       }
+    }
+    if (dlStatusNoteEl) {
+      dlStatusNoteEl.textContent = state.ready
+        ? 'Release metadata is available. Verify the SHA-256 checksum after downloading.'
+        : 'No public release archive is available for this package. Downloads and checksum verification are unavailable.';
     }
   }
 
@@ -466,10 +519,10 @@
 
   if (dlActionBtn) {
     dlActionBtn.addEventListener('click', (e) => {
-      if (dlActionBtn.getAttribute('aria-disabled') === 'true') {
+      if (!validatePackage(getActivePackage()).ready || dlActionBtn.getAttribute('aria-disabled') === 'true') {
         e.preventDefault();
         if (dlStatusNoteEl) {
-          dlStatusNoteEl.textContent = 'This build is a placeholder in downloads.json. Add the real release ZIP URL and SHA-256 hash to downloads.json when published.';
+          dlStatusNoteEl.textContent = 'No public release archive is available for this package.';
         }
       }
     });
@@ -477,7 +530,9 @@
 
   if (copyCmdBtn) {
     copyCmdBtn.addEventListener('click', async () => {
-      const cmd = verifyCmdEl ? verifyCmdEl.textContent : '';
+      const state = validatePackage(getActivePackage());
+      if (!state.ready || copyCmdBtn.disabled || copyCmdBtn.getAttribute('aria-disabled') === 'true') return;
+      const cmd = state.verifyCmd;
       if (!cmd) return;
       let copied = false;
       if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {

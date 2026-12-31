@@ -39,7 +39,7 @@
           <button type="button" class="theme-dot" data-theme="deep-indigo" aria-label="Deep Obsidian theme" title="Deep Obsidian" aria-pressed="false"></button>
           <button type="button" class="theme-dot" data-theme="sage-minimal" aria-label="Sage Minimal theme" title="Sage Minimal" aria-pressed="false"></button>
         </div>
-        <a href="#download" class="btn btn-primary btn-sm" id="header-version-cta">Get 0.1.5.0</a>
+        <a href="#download" class="btn btn-primary btn-sm" id="header-version-cta">Release status</a>
       </div>
     </div>
   </header>
@@ -467,27 +467,27 @@
         </div>
       </div>
 
-      <div class="download-card" id="download-card" data-pkg="standard" data-sha256="PENDING_RELEASE_SHA256_PLACEHOLDER">
+      <div class="download-card" id="download-card" data-pkg="standard" data-sha256="" data-release-ready="false">
         <div class="download-card-top">
           <div>
             <div class="pkg-filename mono" id="pkg-filename">ProjectLegion-win-x64-framework-dependent.zip</div>
             <div class="pkg-meta" id="pkg-meta">Requires .NET 9 Desktop Runtime (Windows x64) · Size: Pending release</div>
           </div>
-          <a href="#" class="btn btn-primary btn-md" id="dl-action-btn" aria-disabled="true">Release Asset Pending</a>
+          <a role="link" class="btn btn-secondary btn-md" id="dl-action-btn" aria-disabled="true">Release Asset Pending</a>
         </div>
 
         <div class="verify-box">
-          <div class="verify-row">
-            <code class="verify-cmd" id="verify-cmd">Get-FileHash .\ProjectLegion-win-x64-framework-dependent.zip -Algorithm SHA256</code>
-            <button type="button" class="btn btn-secondary btn-sm" id="copy-cmd-btn">Copy</button>
+          <div class="verify-row" id="verify-row" hidden>
+            <code class="verify-cmd" id="verify-cmd"></code>
+            <button type="button" class="btn btn-secondary btn-sm" id="copy-cmd-btn" disabled aria-disabled="true" hidden>Copy</button>
           </div>
           <div class="verify-hash-line mono">
-            Expected SHA-256: <span id="expected-hash">PENDING_RELEASE_SHA256_PLACEHOLDER</span>
+            Expected SHA-256: <span id="expected-hash">Not published yet</span>
           </div>
         </div>
 
         <p class="download-note" id="dl-status-note" aria-live="polite">
-          Download URLs and SHA-256 hashes are loaded from <code class="inline-code">downloads.json</code>. Placeholders are shown until release assets are published.
+          No public release archive is published yet. Downloads and checksum verification are unavailable.
         </p>
       </div>
     </section>

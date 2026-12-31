@@ -1370,3 +1370,5 @@ button {
     animation-duration: 0.01ms !important;
   }
 }
+
+#verify-row[hidden], #copy-cmd-btn[hidden] { display: none; }
